@@ -15,7 +15,8 @@ describe('migration 2 (unknown polarity)', () => {
     db.prepare(ins).run('risk');
     expect(() => db.prepare(ins.replace("'a'", "'b'")).run('unknown')).toThrow(/CHECK/);
 
-    expect(migrate(db)).toEqual([2, 3]);
+    expect(migrate(db)).toEqual([2, 3, 4]);
+    expect((db.prepare("SELECT name FROM pragma_table_info('investigations') WHERE name = 'seo_json'").all() as unknown[]).length).toBe(1);
     expect(db.prepare('SELECT id, polarity FROM indicators').all()).toEqual([{ id: 'a', polarity: 'risk' }]);
     db.prepare(ins.replace("'a'", "'b'")).run('unknown');
     db.prepare("DELETE FROM investigations WHERE id = 'i1'").run();

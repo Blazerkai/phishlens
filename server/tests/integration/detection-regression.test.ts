@@ -320,7 +320,7 @@ describe('analyst-facing report', () => {
     const r = await scenario(f.input, f.services);
     const md = renderMarkdown({
       id: '00000000-0000-4000-8000-000000000000', title: 'hustlance.com', status: 'completed', verdict: r.assessment.verdict, score: r.assessment.score,
-      indicatorCount: r.indicators.length, riskIndicatorCount: 1, inputTypes: ['url'], createdAt: '', completedAt: '', inputs: [],
+      indicatorCount: r.indicators.length, riskIndicatorCount: 1, inputTypes: ['url'], seo: null, createdAt: '', completedAt: '', inputs: [],
       indicators: r.indicators, assessment: r.assessment, artifacts: r.artifacts, graph: r.graph, timeline: [], analyzerRuns: r.analyzerRuns, error: null,
     });
     expect(md).toContain('**Positive evidence (independent families):**');

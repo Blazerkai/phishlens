@@ -63,6 +63,11 @@ export function renderMarkdown(d: InvestigationDetail, generatedAt = new Date())
   if (a) {
     h('## Executive summary');
     L.push(`**Verdict: ${VERDICT_LABEL[a.verdict]}** — Risk assessment score ${a.score}/100 (heuristic; not a probability).`);
+    if (d.classification) {
+      const c = d.classification;
+      L.push('', `**Classification: ${c.label.toUpperCase()}** (${escapeMd(c.subject)}, ${c.confidence} confidence) — ${escapeMd(c.summary)}`);
+      for (const r of c.reasons) L.push(`- ${escapeMd(r.text)}`);
+    }
     L.push('');
     L.push(escapeMd(a.summary));
     h('## Risk assessment');
@@ -145,6 +150,34 @@ export function renderMarkdown(d: InvestigationDetail, generatedAt = new Date())
       if (r.page) L.push('', `Final page: title "${escapeMd(r.page.title ?? '')}", password field: ${r.page.hasPasswordField ? 'yes' : 'no'}, form actions: ${escapeMd(r.page.formActions.join(', ') || 'none')}`);
       L.push('');
     }
+    if (d.tips?.length) {
+      h('### Tips to improve');
+      for (const aud of ['reader', 'owner'] as const) {
+        const tips = d.tips.filter((t) => t.audience === aud);
+        if (!tips.length) continue;
+        L.push(aud === 'reader' ? '**For the recipient / visitor**' : '**For the site and domain owner**', '');
+        for (const t of tips) L.push(`- **[${t.priority}] ${escapeMd(t.title)}** — ${escapeMd(t.detail)}`);
+        L.push('');
+      }
+    }
+    h('### Site crawl');
+    if (!art.siteCrawls?.length) L.push('The site was not crawled (crawling disabled, probes off, or no website was reachable).');
+    for (const c of art.siteCrawls ?? []) {
+      if (c.status !== 'completed') {
+        L.push(`- ${escapeMd(c.hostname)} — ${c.status}: ${escapeMd(c.reason ?? '')}`);
+        continue;
+      }
+      const ok = c.pages.filter((p) => p.status !== null);
+      L.push(`**${escapeMd(c.hostname)}** — ${ok.length} of ${c.pagesDiscovered} discovered pages fetched${c.truncated ? ' (limit reached)' : ''}; robots.txt ${c.robotsTxt.present ? 'present' : 'absent'}, sitemap ${c.sitemap.present ? `${c.sitemap.urlCount} URLs` : 'absent'}, security.txt ${c.securityTxt ? 'present' : 'absent'}`);
+      L.push('', '| Page | Status | Title | Notable |', '|---|---|---|---|');
+      for (const p of c.pages.slice(0, 60)) {
+        const flags = [p.hasPasswordField && 'password field', p.forms.some((f) => f.exfilChannel) && 'collection channel', p.brandClaims.length > 0 && `claims ${p.brandClaims.join('/')}`, ...p.scriptFindings].filter(Boolean).join(', ');
+        L.push(`| ${escapeMd(p.url)} | ${p.status ?? 'error'} | ${escapeMd(p.title ?? '')} | ${escapeMd(flags)} |`);
+      }
+      if (c.pages.length > 60) L.push(`| … ${c.pages.length - 60} more pages | | | |`);
+      if (c.seo?.issues.length) L.push('', `SEO profile: ${escapeMd(c.seo.issues.join('; '))}`);
+      L.push('');
+    }
     h('### Reputation');
     if (!art.reputation?.length) L.push('Reputation was not checked (no provider configured or queried). This is not a clean result.');
     else {
@@ -205,7 +238,11 @@ export function renderHtml(d: InvestigationDetail, generatedAt = new Date()): st
     sections.push(`<section><h2>Executive summary</h2>
       <div class="verdict" style="border-color:${VERDICT_COLOR[a.verdict]}"><div class="v" style="color:${VERDICT_COLOR[a.verdict]}">${VERDICT_LABEL[a.verdict]}</div>
       <div><div class="score">Risk assessment ${a.score}<span>/100</span></div><div class="muted">Heuristic score — not a probability</div></div></div>
-      <p>${e(a.summary)}</p></section>`);
+      <p>${e(a.summary)}</p>${
+        d.classification
+          ? `<p><strong>Classification: ${e(d.classification.label.toUpperCase())}</strong> <span class="muted">(${e(d.classification.subject)}, ${e(d.classification.confidence)} confidence)</span> — ${e(d.classification.summary)}</p><ul>${d.classification.reasons.map((r) => `<li>${e(r.text)}</li>`).join('')}</ul>`
+          : ''
+      }</section>`);
     sections.push(`<section><h2>Risk assessment</h2><h3>Why</h3><ul>${a.rationale.map((r) => `<li>${e(r)}</li>`).join('')}</ul>
       ${a.contributions.length ? table(['Contributing indicator', 'Severity', 'Confidence', 'Points'], a.contributions.slice(0, 15).map((c) => [e(c.title), sev(c.severity), e(c.confidence), e(c.points)])) : ''}
       ${
@@ -268,6 +305,27 @@ export function renderHtml(d: InvestigationDetail, generatedAt = new Date()): st
             )
             .join('')
         : '<p class="muted">No redirect chains were inspected.</p>'
+    }</section>`);
+    if (d.tips?.length) {
+      const block = (aud: 'reader' | 'owner', heading: string) => {
+        const tips = d.tips!.filter((t) => t.audience === aud);
+        return tips.length ? `<h3>${heading}</h3><ul>${tips.map((t) => `<li><strong>[${e(t.priority)}] ${e(t.title)}</strong> — ${e(t.detail)}</li>`).join('')}</ul>` : '';
+      };
+      sections.push(`<section><h2>Tips to improve</h2>${block('reader', 'For the recipient / visitor')}${block('owner', 'For the site and domain owner')}</section>`);
+    }
+    sections.push(`<section><h2>Site crawl</h2>${
+      art.siteCrawls?.length
+        ? art.siteCrawls
+            .map((c) =>
+              c.status !== 'completed'
+                ? `<p><strong>${e(c.hostname)}</strong> — ${e(c.status)}: ${e(c.reason ?? '')}</p>`
+                : `<p><strong>${e(c.hostname)}</strong> — ${c.pages.filter((p) => p.status !== null).length} of ${c.pagesDiscovered} discovered pages fetched${c.truncated ? ' (limit reached)' : ''} · robots.txt ${c.robotsTxt.present ? 'present' : 'absent'} · sitemap ${c.sitemap.present ? `${c.sitemap.urlCount} URLs` : 'absent'} · security.txt ${c.securityTxt ? 'present' : 'absent'}</p>${table(
+                    ['Page', 'Status', 'Title', 'Notable'],
+                    c.pages.slice(0, 60).map((p) => [e(p.url), e(p.status ?? 'error'), e(p.title ?? ''), e([p.hasPasswordField && 'password field', p.forms.some((f) => f.exfilChannel) && 'collection channel', p.brandClaims.length > 0 && `claims ${p.brandClaims.join('/')}`, ...p.scriptFindings].filter(Boolean).join(', '))]),
+                  )}${c.seo?.issues.length ? `<p class="muted">SEO profile: ${e(c.seo.issues.join('; '))}</p>` : ''}`,
+            )
+            .join('')
+        : '<p class="muted">The site was not crawled (crawling disabled, probes off, or no website was reachable).</p>'
     }</section>`);
     sections.push(`<section><h2>Reputation</h2>${
       art.reputation?.length

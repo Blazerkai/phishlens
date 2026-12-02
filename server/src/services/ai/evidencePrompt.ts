@@ -46,6 +46,7 @@ export function buildEvidencePrompt(d: InvestigationDetail): PromptBundle {
   const payload = {
     investigation: { inputs: d.inputTypes, created: d.createdAt },
     verdict: a?.verdict ?? null,
+    classification: d.classification ? { label: d.classification.label, summary: d.classification.summary } : null,
     risk_score: a?.score ?? null,
     score_note: 'Heuristic sum, not a probability.',
     verdict_rationale: a?.rationale ?? [],

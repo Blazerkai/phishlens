@@ -24,6 +24,7 @@ export const CATEGORY_LABEL: Record<IndicatorCategory, string> = {
   MESSAGE_CONTENT: 'Message content',
   LINK: 'Links',
   REPUTATION: 'Reputation',
+  SITE_CONTENT: 'Site content',
   IDENTITY: 'Operator identity',
   CORRELATION: 'Correlation',
 };
@@ -59,4 +60,11 @@ export function durationMs(ms: number): string {
 
 export function shortId(id: string): string {
   return id.slice(0, 8);
+}
+
+/** "#1,204" style rank; very large ranks are shortened ("#540K"). */
+export function rankLabel(rank: number): string {
+  if (rank >= 1_000_000) return `#${(rank / 1_000_000).toFixed(1)}M`;
+  if (rank >= 100_000) return `#${Math.round(rank / 1000)}K`;
+  return `#${rank.toLocaleString('en-US')}`;
 }

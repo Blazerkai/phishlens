@@ -10,6 +10,7 @@ import { rdapAnalyzer } from './rdap/index.js';
 import { correlationAnalyzer } from './correlation/index.js';
 import { reputationAnalyzer } from './reputation/index.js';
 import { identityAnalyzer } from './identity/index.js';
+import { siteCrawlAnalyzer } from './sitecrawl/index.js';
 
 /**
  * Every analyzer the pipeline runs. Order here is irrelevant: the pipeline
@@ -18,7 +19,7 @@ import { identityAnalyzer } from './identity/index.js';
  *   url ─┐  email-headers ─┐  email-address ─┐  message ─┐
  *        └──────────────── domain ───────────────────────┘
  *                     ┌──────┼────────┬─────────┐
- *                    dns   rdap   redirects ─ tls, reputation, identity
+ *                    dns   rdap   redirects ─ tls, reputation, identity, sitecrawl
  *                     └──────┴────────┴─────────┴── correlation → verdict
  */
 export const defaultAnalyzers: readonly Analyzer[] = [
@@ -30,6 +31,7 @@ export const defaultAnalyzers: readonly Analyzer[] = [
   dnsAnalyzer,
   rdapAnalyzer,
   redirectAnalyzer,
+  siteCrawlAnalyzer,
   tlsAnalyzer,
   reputationAnalyzer,
   identityAnalyzer,

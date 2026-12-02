@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { VERDICTS, VERIFICATION_METHODS } from '@phishlens/shared';
@@ -17,7 +18,10 @@ const ListQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).optional(),
   offset: z.coerce.number().int().min(0).max(1_000_000).optional(),
 });
-const ReportQuery = z.object({ format: z.enum(['md', 'html', 'json']).default('html'), download: z.enum(['1', '0']).optional() });
+const ReportQuery = z.object({ format: z.enum(['md', 'html', 'json']).default('html'), download: z.enum(['1', '0']).optional(), print: z.enum(['1', '0']).optional() });
+/** The only script a report may run: open the print dialog ("Save as PDF"). Allowed by exact hash, nothing else. */
+const PRINT_SCRIPT = 'window.addEventListener("load",function(){window.print()});';
+const PRINT_SCRIPT_HASH = `'sha256-${createHash('sha256').update(PRINT_SCRIPT).digest('base64')}'`;
 const BrandBody = z
   .object({
     name: z.string().trim().min(1).max(80),
@@ -55,6 +59,8 @@ export function apiRouter(ctx: AppContext): Router {
     res.json({
       networkProbesEnabled: config.network.probesEnabled,
       rdapEnabled: config.network.rdapEnabled,
+      crawlMaxPages: config.network.crawl.enabled ? config.network.crawl.maxPages : 0,
+      crawlMaxDepth: config.network.crawl.maxDepth,
       retainRawContent: config.retention.retainRawContent,
       retentionDays: config.retention.days,
       maxRedirects: config.network.maxRedirects,
@@ -111,7 +117,7 @@ export function apiRouter(ctx: AppContext): Router {
     '/investigations/:id/report',
     wrap((req, res) => {
       const { id } = IdParam.parse(req.params);
-      const { format, download } = ReportQuery.parse(req.query);
+      const { format, download, print } = ReportQuery.parse(req.query);
       const d = repo.getDetail(id);
       if (!d) return res.status(404).json({ error: 'not_found', message: 'Investigation not found' });
       const name = `phishlens-${id.slice(0, 8)}`;
@@ -119,6 +125,10 @@ export function apiRouter(ctx: AppContext): Router {
       if (format === 'md') return res.type('text/markdown; charset=utf-8').send(renderMarkdown(d));
       if (format === 'json') return res.type('application/json').send(renderJson(d));
       // The HTML report is a standalone document with its own restrictive CSP.
+      if (print === '1' && download !== '1') {
+        res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; script-src ${PRINT_SCRIPT_HASH}; frame-ancestors 'none'`);
+        return res.type('text/html; charset=utf-8').send(renderHtml(d).replace('</body>', `<script>${PRINT_SCRIPT}</script></body>`));
+      }
       res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
       return res.type('text/html; charset=utf-8').send(renderHtml(d));
     }),

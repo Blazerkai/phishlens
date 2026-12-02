@@ -33,7 +33,9 @@ export function ReportsPage() {
                     </div>
                   </div>
                   <div className="flex gap-1.5">
-                    <a href={api.reportUrl(r.id, 'html')} target="_blank" rel="noopener noreferrer"><Button><ExternalLink size={13} /> HTML</Button></a>
+                    <a href={api.reportUrl(r.id, 'html')} target="_blank" rel="noopener noreferrer"><Button><ExternalLink size={13} /> View</Button></a>
+                    <a href={api.pdfUrl(r.id)} target="_blank" rel="noopener noreferrer" title="Opens the print dialog — choose “Save as PDF”"><Button><Download size={13} /> PDF</Button></a>
+                    <a href={api.reportUrl(r.id, 'html', true)}><Button><Download size={13} /> HTML</Button></a>
                     <a href={api.reportUrl(r.id, 'md', true)}><Button><Download size={13} /> MD</Button></a>
                     <a href={api.reportUrl(r.id, 'json', true)}><Button><Download size={13} /> JSON</Button></a>
                   </div>
@@ -42,7 +44,7 @@ export function ReportsPage() {
             </ul>
           )}
         </Panel>
-        <p className="text-[12px] text-faint">Tip: open the HTML report and use your browser’s Print → Save as PDF to attach it to a ticket. Reports include inputs (or their hashes when raw content is not retained), every indicator with its evidence, technical observations, the timeline and limitations.</p>
+        <p className="text-[12px] text-faint">PDF opens the report with the print dialog — choose “Save as PDF”. HTML, MD and JSON download directly. Reports include inputs (or their hashes when raw content is not retained), every indicator with its evidence, technical observations, the timeline and limitations.</p>
       </div>
     </div>
   );

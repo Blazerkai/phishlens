@@ -71,7 +71,7 @@ export function rdapResponse(daysOld: number, registrar = 'Test Registrar') {
 export async function scenario(
   input: Parameters<typeof normalizeInput>[0],
   services: Partial<EngineServices>,
-  opts: { probes?: boolean; brands?: Brand[]; identities?: OperatorVerification[] } = {},
+  opts: { probes?: boolean; crawl?: boolean; brands?: Brand[]; identities?: OperatorVerification[] } = {},
 ) {
   const events: { stage: string; status: string; timestamp: string; detail?: string | null }[] = [];
   const result = await runPipeline({
@@ -93,6 +93,7 @@ export async function scenario(
         allowedPorts: [80, 443, 8080, 8443],
         maxTargets: 6,
         maxMessageLinkProbes: 3,
+        crawl: { enabled: opts.crawl ?? false, maxPages: 12, maxDepth: 2, concurrency: 3, budgetMs: 5000, maxBodyBytes: 65536, maxSites: 2 },
       },
     },
     services: {

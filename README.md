@@ -63,6 +63,10 @@ All configuration is via environment variables, validated with Zod at startup (i
 | `ALLOWED_PORTS` | `80,443,8080,8443` | Outbound port allow-list. |
 | `MAX_NETWORK_TARGETS` | `6` | Hosts probed per investigation. |
 | `MAX_MESSAGE_LINK_PROBES` | `3` | Message links whose redirect chains are followed. |
+| `CRAWL_ENABLED` | `true` | Crawl the whole site (not just the landing page). `false` restores single-page inspection. |
+| `CRAWL_MAX_PAGES` / `CRAWL_MAX_DEPTH` | `25` / `2` | Pages fetched per site and link depth from the landing page. |
+| `CRAWL_CONCURRENCY` / `CRAWL_BUDGET_MS` | `3` / `40000` | Parallel requests and wall-clock budget per site (max 48 000 ms). |
+| `CRAWL_MAX_BODY_BYTES` / `CRAWL_MAX_SITES` | `262144` / `2` | HTML read per crawled page; distinct hosts crawled per investigation. |
 | `RETAIN_RAW_CONTENT` | `false` | Store raw headers and message bodies. Off: only SHA-256 + length + derived evidence. |
 | `RETENTION_DAYS` | `30` | Investigations older than this are deleted (`0` = keep). |
 | `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX` | `60000` / `120` | API requests per IP per window. |
@@ -77,9 +81,10 @@ All configuration is via environment variables, validated with Zod at startup (i
 | `REPUTATION_TIMEOUT_MS` | `5000` | Per-provider request timeout. |
 | `REPUTATION_CACHE_TTL_HOURS` | `24` | Successful results are reused within this window; expired entries resurface only as *stale* when a live lookup fails. |
 | `REPUTATION_STALE_AFTER_DAYS` | `7` | Provider data older than this is stale and never counted. |
-| `AI_PROVIDER` | `none` | `anthropic` enables the optional narrative summary. |
-| `ANTHROPIC_API_KEY` | — | Key for the AI layer (or an `ant auth login` profile). |
-| `AI_MODEL` | `claude-opus-5-5` | Model for the AI narrative. |
+| `AI_PROVIDER` | `none` | `gemini` (or `anthropic`) enables the optional narrative summary. |
+| `GEMINI_API_KEY` | — | Google AI Studio key for `AI_PROVIDER=gemini`. Sent in the `x-goog-api-key` header, never logged. The structured evidence (not the raw message) is sent to Google. |
+| `ANTHROPIC_API_KEY` | — | Key for `AI_PROVIDER=anthropic` (or an `ant auth login` profile). |
+| `AI_MODEL` | per provider | `gemini-3.5-flash-lite` for Gemini, `claude-opus-5-5` for Anthropic. |
 
 ## Database
 
@@ -105,7 +110,7 @@ Deleting an investigation cascades to all of its rows.
 ## Tests
 
 ```bash
-npm test                 # 326 server tests + client layout tests
+npm test                 # 349 server tests + client layout tests
 npm run test:coverage    # ~92% line coverage of analyzers, engine and security
 ```
 
@@ -185,6 +190,9 @@ phishlens/
 
 - Investigations from URL, domain, email address, raw headers, message, or any combination, with defanged input (`hxxps://example[.]com`) accepted.
 - **URL analysis:** full component extraction (scheme, host, port, path, query, fragment, subdomain, registrable domain via the Public Suffix List incl. private suffixes); IP hosts, obfuscated IP notation, non-public addresses, userinfo deception, percent-encoded hosts, double/heavy encoding, domains and brand names in paths, embedded redirect parameters, recipient addresses in query/fragment (incl. base64), executable/archive downloads, shorteners, inline-content schemes. Words like "login" are never flagged on their own.
+- **Mail / link classification:** every completed investigation is classed as *Legitimate*, *Spam*, *Phishing*, *Suspicious* or *Unclear*, with the reasons and the indicators behind them. Spam is told apart from phishing by bulk/promotional/scam-offer patterns (`MESSAGE_SPAM_*`, informational) versus credential theft, impersonation and deceptive links; authenticated newsletters count as legitimate bulk mail. The classification is deterministic and never contradicts the verdict (shown on the Overview tab and in reports).
+- **Site crawl:** a bounded, read-only crawl of the whole site — not just the landing page. Starts from where each followed link lands (and from a submitted bare domain), follows same-host links breadth-first (login/verify/payment-style paths first) and seeds from `sitemap.xml`; reads `robots.txt` (recorded, not obeyed — attackers do not honour it and an investigation must see what a victim sees) and `security.txt`. Other hosts are recorded but never requested; every request goes through the SSRF guard; scripts are never executed. Per page it extracts forms and sensitive fields (card, CVV, SSN, OTP, PIN, recovery phrase), collection channels (Telegram bot, Discord/Slack webhook, form relays, tunnels), hidden iframes, risky downloads, brand claims in titles/headings/logos/footers, brand assets hotlinked from the real brand's domain, pressure language, and inline-script behaviour (obfuscation, key capture, anti-inspection, bot detection, victim IP lookup, ClickFix clipboard commands). Indicators use the `SITE_CONTENT` category; a correlation rule joins brand impersonation with a brand-new domain, a lookalike name, or a chat-webhook channel. The landing page's SEO profile (title, description, canonical, headings, robots, sitemap) and hardening headers are recorded as context and never scored.
+- **SEO rank column:** the investigations list shows each domain's position in the Tranco list of most-visited sites (`#1` = most visited), with *Unranked* for domains outside the top million and *n/a* when the lookup failed. This is domain popularity, not a Google search position — Google does not publish rankings, and search-result position needs a paid SERP API. Popularity never lowers a risk score.
 - **Domain analysis:** subdomain depth, domain-like subdomains, punycode/IDN with mixed-script detection, hyphen- and number-heavy names, configurable elevated-abuse TLD list, shared hosting platforms, and a configurable brand lookalike heuristic (official domain, homoglyph/confusable skeleton, typosquat edit distance, brand-as-subdomain, TLD swap, keyword).
 - **DNS:** A, AAAA, CNAME, MX, NS, TXT, DMARC (with organisational-domain fallback), PTR; SPF/DMARC parsing; DNS, mail and hosting provider identification by pattern (context only); NXDOMAIN, non-public answers, parked domains; mail posture assessed per header role (MX for reply domains, SPF for the envelope domain, DMARC for the From domain).
 - **TLS:** subject, issuer, validity, days remaining, SANs, chain, protocol, cipher, fingerprint; trust, RFC 6125 hostname matching, expiry, self-signed, legacy protocol. The issuing CA is never treated as a risk signal.

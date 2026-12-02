@@ -21,7 +21,8 @@ export type TechniqueCategory =
   | 'impersonation'
   | 'reward'
   | 'document_lure'
-  | 'generic_greeting';
+  | 'generic_greeting'
+  | 'spam';
 
 export interface MessagePattern {
   id: string;
@@ -189,6 +190,35 @@ export const MESSAGE_PATTERNS: MessagePattern[] = [
     severity: 'low',
     confidence: 0.3,
     re: /\b(?:shared (?:a |an )?(?:document|file|folder)|(?:view|open|review|access) (?:the |your )?(?:document|invoice|file|attachment|secure message|encrypted message)|new voicemail|missed (?:voice ?mail|fax)|e-?fax)\b/i,
+  },
+  // --- spam (bulk / promotional / scam offers) ---------------------------------------
+  // Informational: they classify a message as spam rather than add phishing risk.
+  {
+    id: 'SPAM_PROMOTIONAL',
+    category: 'spam',
+    title: 'Promotional / marketing language',
+    reason: 'Sales language typical of bulk marketing mail. On its own it says nothing about phishing; it helps separate spam from legitimate correspondence.',
+    severity: 'info',
+    confidence: 0.5,
+    re: /\b(?:limited[- ]time (?:offer|deal)|special (?:offer|promotion)|exclusive (?:offer|deal)|act now|buy now|order now|shop now|(?:up to )?\d{1,2}% off|best price|lowest price|free (?:shipping|trial|gift)|risk[- ]free|money[- ]back guarantee|don'?t miss (?:out|this)|while (?:stocks|supplies) last)\b/i,
+  },
+  {
+    id: 'SPAM_BULK_FOOTER',
+    category: 'spam',
+    title: 'Mass-mailing footer (unsubscribe / preferences)',
+    reason: 'An unsubscribe or "manage preferences" footer marks bulk mail. Legitimate newsletters have one too, so it classifies the message as bulk rather than adding risk.',
+    severity: 'info',
+    confidence: 0.6,
+    re: /\b(?:unsubscribe|opt[- ]out|manage (?:your )?(?:email )?(?:preferences|subscriptions?)|email preferences|you are receiving this (?:e-?mail|message) because|to stop receiving)\b/i,
+  },
+  {
+    id: 'SPAM_SCAM_OFFER',
+    category: 'spam',
+    title: 'Scam-style offer (easy money, miracle product, adult, casino)',
+    reason: 'Easy-money schemes, guaranteed investment returns, miracle health products, casino and adult offers are the content of scam spam.',
+    severity: 'info',
+    confidence: 0.6,
+    re: /\b(?:make (?:money|\$\d+) (?:fast|online|from home)|earn (?:\$|€|£)?\d[\d,]* (?:per|a) (?:day|week)|work from home|guaranteed (?:returns?|profit|income)|double your (?:money|bitcoin|crypto)|get rich|miracle (?:cure|pill)|lose \d+ ?(?:lbs|pounds|kg)|weight loss (?:pill|secret)|viagra|cialis|online casino|free spins|hot (?:singles|girls) (?:in|near) your|meet (?:local )?singles|cheap (?:meds|pills|rolex)|replica watches)\b/i,
   },
   // --- greeting ---------------------------------------------------------------------
   {

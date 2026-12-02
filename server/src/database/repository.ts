@@ -11,6 +11,7 @@ import type {
   InvestigationDetail,
   InvestigationStatus,
   InvestigationSummary,
+  SeoRank,
   OperatorVerification,
   RiskAssessment,
   Severity,
@@ -19,6 +20,9 @@ import type {
   Verdict,
 } from '@phishlens/shared';
 import type { DB } from './db.js';
+import { deriveSeoRank } from '../engine/seo.js';
+import { classify } from '../engine/classification.js';
+import { improvementTips } from '../engine/tips.js';
 
 interface InvestigationRow {
   id: string;
@@ -33,6 +37,7 @@ interface InvestigationRow {
   graph_json: string | null;
   analyzer_runs_json: string | null;
   ai_summary_json: string | null;
+  seo_json: string | null;
   error: string | null;
   created_at: string;
   completed_at: string | null;
@@ -59,6 +64,7 @@ function toSummary(row: InvestigationRow): InvestigationSummary {
     indicatorCount: row.indicator_count,
     riskIndicatorCount: row.risk_indicator_count,
     inputTypes: parseJson<InputType[]>(row.input_types, []),
+    seo: parseJson<SeoRank | null>(row.seo_json, null),
     createdAt: row.created_at,
     completedAt: row.completed_at,
   };
@@ -188,6 +194,7 @@ export class Repository {
         }
       });
       for (const d of a.rdap) ev('rdap', d.domain, 'external', d, d.queriedAt);
+      for (const c of a.siteCrawls ?? []) ev('sitecrawl', c.startUrl, 'network', c, c.crawledAt);
       for (const o of a.reputation ?? []) ev('reputation', `${o.provider}:${o.subject}`, 'external', o, o.fetchedAt);
       if (a.email) {
         const e = a.email;
@@ -204,7 +211,7 @@ export class Repository {
 
       db.prepare(
         `UPDATE investigations SET status = 'completed', verdict = ?, score = ?, indicator_count = ?,
-          risk_indicator_count = ?, assessment_json = ?, graph_json = ?, analyzer_runs_json = ?, completed_at = ?
+          risk_indicator_count = ?, assessment_json = ?, graph_json = ?, analyzer_runs_json = ?, seo_json = ?, completed_at = ?
          WHERE id = ?`,
       ).run(
         r.assessment.verdict,
@@ -214,6 +221,7 @@ export class Repository {
         JSON.stringify(r.assessment),
         JSON.stringify(r.graph),
         JSON.stringify(r.analyzerRuns),
+        JSON.stringify(deriveSeoRank(a)),
         r.completedAt,
         id,
       );
@@ -298,7 +306,7 @@ export class Repository {
       .all(id) as { kind: string; data_json: string }[];
     let artifacts: InvestigationArtifacts | null = null;
     if (row.status === 'completed') {
-      artifacts = { urls: [], domains: [], dns: [], tls: [], redirects: [], rdap: [], email: null, emailAddress: null, message: null, reputation: [] };
+      artifacts = { urls: [], domains: [], dns: [], tls: [], redirects: [], rdap: [], email: null, emailAddress: null, message: null, reputation: [], siteCrawls: [] };
       for (const e of evidenceRows) {
         const data = parseJson<unknown>(e.data_json, null);
         if (data === null) continue;
@@ -310,6 +318,7 @@ export class Repository {
           case 'redirect': artifacts.redirects.push(data as never); break;
           case 'rdap': artifacts.rdap.push(data as never); break;
           case 'reputation': artifacts.reputation!.push(data as never); break;
+          case 'sitecrawl': artifacts.siteCrawls!.push(data as never); break;
           case 'email': artifacts.email = data as never; break;
           case 'email_address': artifacts.emailAddress = data as never; break;
           case 'message': artifacts.message = data as never; break;
@@ -317,11 +326,16 @@ export class Repository {
       }
     }
 
+    const assessment = parseJson<RiskAssessment | null>(row.assessment_json, null);
+    const summary = toSummary(row);
+    const classification = row.status === 'completed' ? classify({ indicators, assessment, inputTypes: summary.inputTypes, artifacts }) : null;
     return {
-      ...toSummary(row),
+      ...summary,
       inputs,
       indicators,
-      assessment: parseJson<RiskAssessment | null>(row.assessment_json, null),
+      classification,
+      tips: classification ? improvementTips({ indicators, artifacts, classification }) : [],
+      assessment,
       artifacts,
       graph: parseJson<EvidenceGraph | null>(row.graph_json, null),
       timeline: this.getTimeline(id),

@@ -27,6 +27,7 @@ export type IndicatorCategory =
   | 'MESSAGE_CONTENT'
   | 'LINK'
   | 'REPUTATION'
+  | 'SITE_CONTENT'
   | 'IDENTITY'
   | 'CORRELATION';
 
@@ -463,6 +464,113 @@ export interface OperatorVerification {
   notes: string | null;
 }
 
+// ---------------------------------------------------------------------------
+// Site crawl (static, same-host, bounded)
+// ---------------------------------------------------------------------------
+
+export interface CrawledForm {
+  action: string | null;
+  method: string;
+  hasPassword: boolean;
+  /** Input `type` values seen in the form. */
+  fieldTypes: string[];
+  /** Sensitive data the form asks for: card, cvv, ssn, otp, pin, seed-phrase, bank. */
+  sensitiveFields: string[];
+  offsite: boolean;
+  /** Named third-party collection channel the form posts to (Telegram bot, Discord webhook, form relay…). */
+  exfilChannel: string | null;
+}
+
+export interface CrawledPage {
+  url: string;
+  depth: number;
+  status: number | null;
+  error?: string;
+  contentType: string | null;
+  bytes: number;
+  title: string | null;
+  metaDescription: string | null;
+  canonical: string | null;
+  robotsMeta: string | null;
+  lang: string | null;
+  h1: string[];
+  hasOpenGraph: boolean;
+  hasStructuredData: boolean;
+  forms: CrawledForm[];
+  hasPasswordField: boolean;
+  internalLinkCount: number;
+  externalHosts: string[];
+  iframes: { src: string | null; hidden: boolean }[];
+  scriptHosts: string[];
+  /** Rule ids of risky script behaviour found in inline script (obfuscation, key capture, anti-analysis…). */
+  scriptFindings: string[];
+  /** Sensitive downloadable files linked from the page (exe, msi, scr, iso, apk…). */
+  downloadLinks: string[];
+  /** Hosts of official brand domains whose assets (images, CSS, scripts) this page loads. */
+  brandAssetHosts: string[];
+  /** Length of the visible text, a rough measure of how much real content the page has. */
+  textLength: number;
+  /** Watchlist brands the page speaks for (title, headings, logo alt text, "© Brand", "Brand Security Team"). */
+  brandClaims: string[];
+  /** Social-engineering technique categories found in the visible text (urgency, credential_request…). */
+  languageSignals: string[];
+  /** Short excerpt behind the strongest language signal. */
+  languageExcerpt: string | null;
+}
+
+export interface SeoSignals {
+  title: string | null;
+  titleLength: number;
+  description: string | null;
+  descriptionLength: number;
+  canonical: string | null;
+  robotsMeta: string | null;
+  indexable: boolean;
+  h1Count: number;
+  lang: string | null;
+  hasOpenGraph: boolean;
+  hasStructuredData: boolean;
+  hasRobotsTxt: boolean;
+  hasSitemap: boolean;
+  sitemapUrlCount: number;
+  issues: string[];
+}
+
+export interface SiteCrawl {
+  startUrl: string;
+  origin: string;
+  hostname: string;
+  status: CollectionStatus;
+  reason?: string;
+  pages: CrawledPage[];
+  pagesDiscovered: number;
+  /** True when the page or time budget stopped the crawl before every discovered page was fetched. */
+  truncated: boolean;
+  limits: { maxPages: number; maxDepth: number; budgetMs: number };
+  robotsTxt: { present: boolean; disallowRules: number; sitemaps: string[] };
+  sitemap: { present: boolean; urlCount: number };
+  securityTxt: boolean;
+  /** Response headers of the first page that matter for hardening (informational). */
+  securityHeaders: { name: string; value: string | null }[];
+  externalHosts: { host: string; pages: number }[];
+  seo: SeoSignals | null;
+  crawledAt: string;
+}
+
+/** Search-visibility ranking of the investigated domain (Tranco aggregated popularity list). */
+export interface SeoRank {
+  domain: string;
+  provider: 'tranco';
+  status: 'ranked' | 'unranked' | 'unavailable';
+  /** Most recent daily rank (1 = most visited). */
+  rank: number | null;
+  bestRank: number | null;
+  daysRanked: number | null;
+  dataDate: string | null;
+  stale: boolean;
+  note?: string;
+}
+
 export interface InvestigationArtifacts {
   urls: UrlAnalysis[];
   domains: DomainAnalysis[];
@@ -475,6 +583,8 @@ export interface InvestigationArtifacts {
   message: MessageAnalysis | null;
   /** Absent on investigations stored before reputation support. */
   reputation?: ReputationObservation[];
+  /** Absent on investigations stored before site crawling. */
+  siteCrawls?: SiteCrawl[];
 }
 
 // ---------------------------------------------------------------------------
@@ -614,6 +724,8 @@ export interface InvestigationSummary {
   indicatorCount: number;
   riskIndicatorCount: number;
   inputTypes: InputType[];
+  /** Domain ranking for the SEO column; null when the investigation predates rankings or has no domain. */
+  seo: SeoRank | null;
   createdAt: string;
   completedAt: string | null;
 }
@@ -627,6 +739,9 @@ export interface InvestigationDetail extends InvestigationSummary {
   timeline: TimelineEvent[];
   analyzerRuns: AnalyzerRun[];
   error: string | null;
+  /** Absent while the investigation is running or when built by older code. */
+  classification?: MailLinkClassification | null;
+  tips?: ImprovementTip[];
 }
 
 export interface DashboardStats {
@@ -641,6 +756,8 @@ export interface DashboardStats {
 export interface PublicSettings {
   networkProbesEnabled: boolean;
   rdapEnabled: boolean;
+  crawlMaxPages: number;
+  crawlMaxDepth: number;
   retainRawContent: boolean;
   retentionDays: number;
   maxRedirects: number;
@@ -650,6 +767,41 @@ export interface PublicSettings {
   aiProvider: string | null;
   version: string;
   reputationProviders: ReputationProviderInfo[];
+}
+
+// ---------------------------------------------------------------------------
+// Mail / link classification
+// ---------------------------------------------------------------------------
+
+export const CLASSIFICATIONS = ['legitimate', 'spam', 'phishing', 'suspicious', 'unclear'] as const;
+export type ClassificationLabel = (typeof CLASSIFICATIONS)[number];
+
+/**
+ * Plain-language class of the investigated mail or link, derived
+ * deterministically from the indicators and the verdict.
+ * phishing   – tries to steal credentials, money or data, or to impersonate someone
+ * spam       – unsolicited bulk / promotional / scam-offer content without credential theft
+ * legitimate – consistent with genuine mail or a genuine site (never a guarantee)
+ */
+export interface MailLinkClassification {
+  label: ClassificationLabel;
+  /** What was classified. */
+  subject: 'mail' | 'link' | 'mail and links' | 'domain' | 'email address';
+  confidence: 'high' | 'medium' | 'low';
+  summary: string;
+  reasons: { text: string; indicatorIds: string[] }[];
+  /** Indicator codes counted on each side. */
+  signals: { phishing: string[]; spam: string[]; legitimate: string[] };
+}
+
+/** Actionable advice: for whoever received the mail/link, and for the operator of the site/domain. */
+export interface ImprovementTip {
+  audience: 'reader' | 'owner';
+  area: 'safety' | 'email' | 'transport' | 'security' | 'seo' | 'registration';
+  priority: 'high' | 'medium' | 'low';
+  title: string;
+  detail: string;
+  indicatorIds: string[];
 }
 
 export interface AiSummary {

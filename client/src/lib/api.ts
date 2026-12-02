@@ -49,6 +49,8 @@ export const api = {
   summarize: (id: string) => call<AiSummary>(`/investigations/${encodeURIComponent(id)}/summary`, { method: 'POST' }),
   reportUrl: (id: string, format: 'html' | 'md' | 'json', download = false) =>
     `/api/investigations/${encodeURIComponent(id)}/report?format=${format}${download ? '&download=1' : ''}`,
+  /** HTML report that opens the browser's print dialog, where "Save as PDF" produces the PDF. */
+  pdfUrl: (id: string) => `/api/investigations/${encodeURIComponent(id)}/report?format=html&print=1`,
   brands: () => call<Brand[]>('/brands'),
   addBrand: (b: { name: string; keywords: string[]; officialDomains: string[] }) => call<Brand>('/brands', { method: 'POST', body: JSON.stringify(b) }),
   deleteBrand: (id: number) => call<void>(`/brands/${id}`, { method: 'DELETE' }),

@@ -4,14 +4,16 @@ import { Download, ExternalLink, Sparkles, Trash2 } from 'lucide-react';
 import type { PublicSettings } from '@phishlens/shared';
 import { api, type InvestigationView } from '../lib/api';
 import { useResource } from '../lib/hooks';
-import { CATEGORY_LABEL, clockTime, dateTime, durationMs, INPUT_LABEL, shortId } from '../lib/format';
+import { CATEGORY_LABEL, clockTime, dateTime, durationMs, INPUT_LABEL, rankLabel, shortId } from '../lib/format';
 import { PageHeader } from '../components/Layout';
 import { Button, cx, Empty, ErrorNote, KeyValue, Panel, SeverityBadge, Spinner, Tabs, VerdictBadge } from '../components/ui';
 import { ProgressPanel } from '../components/Progress';
 import { ScoreMeter } from '../components/ScoreMeter';
+import { ClassificationPanel } from '../components/Classification';
+import { TipsPanel } from '../components/Tips';
 import { IndicatorList } from '../components/IndicatorList';
 import { EvidenceGraph } from '../components/EvidenceGraph';
-import { DnsBlock, EmailEvidence, RdapBlock, RedirectChain, ReputationBlock, TlsBlock } from '../components/Evidence';
+import { DnsBlock, EmailEvidence, RdapBlock, RedirectChain, ReputationBlock, SiteCrawlBlock, TlsBlock } from '../components/Evidence';
 
 type Tab = 'overview' | 'indicators' | 'graph' | 'email' | 'network' | 'timeline';
 
@@ -51,7 +53,7 @@ export function InvestigationDetailPage() {
     { id: 'indicators', label: 'Indicators', count: d.indicators.length },
     { id: 'graph', label: 'Evidence graph' },
     ...(art?.email ? [{ id: 'email' as Tab, label: 'Email' }] : []),
-    ...(art && (art.dns.length || art.tls.length || art.redirects.length || art.rdap.length || art.reputation?.length) ? [{ id: 'network' as Tab, label: 'Network' }] : []),
+    ...(art && (art.dns.length || art.tls.length || art.redirects.length || art.rdap.length || art.reputation?.length || art.siteCrawls?.length) ? [{ id: 'network' as Tab, label: 'Network' }] : []),
     { id: 'timeline', label: 'Timeline', count: d.timeline.length },
   ];
 
@@ -64,12 +66,16 @@ export function InvestigationDetailPage() {
             <span className="mono">{shortId(d.id)}</span>
             <span>{dateTime(d.createdAt)}</span>
             <span>{d.inputTypes.map((t) => INPUT_LABEL[t]).join(' + ')}</span>
+            {d.seo?.status === 'ranked' && d.seo.rank !== null && <span title="Tranco popularity rank of the investigated domain">SEO rank {rankLabel(d.seo.rank)} · {d.seo.domain}</span>}
+            {d.seo?.status === 'unranked' && <span title={d.seo.note}>SEO rank: unranked · {d.seo.domain}</span>}
           </span>
         }
         actions={
           done && (
             <>
               <a href={api.reportUrl(d.id, 'html')} target="_blank" rel="noopener noreferrer"><Button><ExternalLink size={13} /> Report</Button></a>
+              <a href={api.pdfUrl(d.id)} target="_blank" rel="noopener noreferrer" title="Opens the print dialog — choose “Save as PDF”"><Button><Download size={13} /> PDF</Button></a>
+              <a href={api.reportUrl(d.id, 'html', true)}><Button><Download size={13} /> HTML</Button></a>
               <a href={api.reportUrl(d.id, 'md', true)}><Button><Download size={13} /> Markdown</Button></a>
               <a href={api.reportUrl(d.id, 'json', true)}><Button><Download size={13} /> JSON</Button></a>
               <Button variant="danger" onClick={remove} aria-label="Delete investigation"><Trash2 size={13} /></Button>
@@ -152,6 +158,8 @@ function Overview({ d, settings, onAi, goIndicators }: { d: InvestigationView; s
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
       <div className="space-y-4">
+        {d.classification && <ClassificationPanel c={d.classification} indicators={d.indicators} />}
+        {d.tips && d.tips.length > 0 && <TipsPanel tips={d.tips} />}
         <Panel title="Contributing evidence" bodyClassName="p-0" actions={<button onClick={goIndicators} className="text-[12px] text-dim hover:text-fg">All indicators →</button>}>
           {a.contributions.length === 0 ? (
             <Empty title="No risk indicators contributed to the score" />
@@ -298,9 +306,11 @@ function Overview({ d, settings, onAi, goIndicators }: { d: InvestigationView; s
             </div>
           ) : (
             <p className="text-[12.5px] text-dim">
-              {settings?.aiSummaryAvailable
+              {d.aiSummary ? (
+                <span className="text-sev-high">{d.aiSummary.reason ?? 'The AI summary could not be generated.'}</span>
+              ) : settings?.aiSummaryAvailable
                 ? 'Produce a plain-language explanation of the collected evidence. The model receives only the structured indicators — never the raw message — and must cite indicator IDs.'
-                : 'Disabled. The deterministic investigation is complete without it. Configure AI_PROVIDER to enable a narrative summary of the collected evidence.'}
+                : 'Disabled. The deterministic investigation is complete without it. Set AI_PROVIDER=gemini and GEMINI_API_KEY in server/.env, then restart, to enable a narrative summary.'}
             </p>
           )}
           {aiError && <div className="mt-2"><ErrorNote error={aiError} /></div>}
@@ -335,6 +345,13 @@ function Network({ d }: { d: InvestigationView }) {
       <div className="space-y-4">
         <Panel title={`Redirect chain${art.redirects.length > 1 ? 's' : ''}`}>
           {art.redirects.length === 0 ? <Empty title="No links were followed" /> : <div className="space-y-6">{art.redirects.map((r) => <RedirectChain key={r.startUrl} r={r} />)}</div>}
+        </Panel>
+        <Panel title="Site crawl">
+          {art.siteCrawls && art.siteCrawls.length > 0 ? (
+            <div className="space-y-6">{art.siteCrawls.map((c) => <SiteCrawlBlock key={c.startUrl} c={c} />)}</div>
+          ) : (
+            <Empty title="Site not crawled">{d.analyzerRuns.find((r) => r.analyzer === 'sitecrawl')?.reason ?? 'No website was reachable to crawl for this investigation.'}</Empty>
+          )}
         </Panel>
         <Panel title="TLS certificates">
           {art.tls.length === 0 ? <Empty title="No HTTPS endpoints inspected" /> : <div className="space-y-3">{art.tls.map((t) => <TlsBlock key={`${t.host}:${t.port}`} t={t} />)}</div>}
