@@ -10,6 +10,7 @@ import type { AiSummarizer } from './services/ai/index.js';
 import type { ReputationProviderInfo } from '@phishlens/shared';
 import { apiRouter } from './routes/api.js';
 import { cors, securityHeaders } from './security/headers.js';
+import { basicAuth } from './security/auth.js';
 import { rateLimit } from './security/rateLimit.js';
 import { logger } from './lib/logger.js';
 
@@ -28,6 +29,7 @@ export function createApp(ctx: AppContext) {
   app.set('query parser', 'simple');
 
   app.use(securityHeaders);
+  if (ctx.config.auth) app.use(basicAuth(ctx.config.auth));
   app.use('/api', cors(ctx.config.corsOrigins));
   app.use('/api', rateLimit({ windowMs: ctx.config.rateLimit.windowMs, max: ctx.config.rateLimit.max, name: 'api' }));
   app.use('/api', express.json({ limit: '1mb', strict: true }));

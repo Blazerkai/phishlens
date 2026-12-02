@@ -9,6 +9,11 @@ import { createApp } from './app.js';
 import { logger } from './lib/logger.js';
 
 const config = loadConfig();
+// PhishLens has no user accounts: never expose it to a network without the password gate.
+if (config.publicBind && !config.auth) {
+  logger.error('refusing to start: HOST is not loopback but APP_PASSWORD is not set. Set APP_PASSWORD (12+ characters) or bind to 127.0.0.1.');
+  process.exit(1);
+}
 const { db, repo } = initDatabase(config);
 
 const interrupted = repo.failInterrupted();

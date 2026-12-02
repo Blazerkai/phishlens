@@ -1,0 +1,37 @@
+# Render Blueprint: one web service serving the UI and the API from a single URL.
+# Render → New → Blueprint → pick this repo. You will be asked for APP_PASSWORD and GEMINI_API_KEY.
+services:
+  - type: web
+    name: phishlens
+    runtime: node
+    plan: starter            # a persistent disk needs a paid plan; on "free" the database resets on every restart/deploy
+    region: oregon
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    disk:
+      name: phishlens-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_PATH
+        value: /var/data/phishlens.db
+      - key: APP_USERNAME
+        value: phishlens
+      - key: APP_PASSWORD
+        sync: false          # you enter it in the Render dashboard; never committed
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AI_MODEL
+        value: gemini-3.5-flash-lite
