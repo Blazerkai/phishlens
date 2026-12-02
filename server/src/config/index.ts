@@ -21,6 +21,9 @@ const EnvSchema = z.object({
   DATABASE_PATH: z.string().optional(),
   CORS_ORIGINS: z.string().optional().default('http://localhost:5173,http://127.0.0.1:5173'),
   TRUST_PROXY: bool(false),
+  /** Shared password for internet-facing deployments (HTTP Basic). Required when HOST is not loopback in production. */
+  APP_PASSWORD: z.string().min(12, 'APP_PASSWORD must be at least 12 characters').optional(),
+  APP_USERNAME: z.string().min(1).optional().default('phishlens'),
 
   NETWORK_PROBES_ENABLED: bool(true),
   RDAP_ENABLED: bool(true),
@@ -89,8 +92,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     host: e.HOST,
     port: e.PORT,
     databasePath: isTest ? ':memory:' : path.resolve(serverRoot, e.DATABASE_PATH ?? 'data/phishlens.db'),
+    /** Bound to something other than loopback: reachable by other machines. */
+    publicBind: !['127.0.0.1', 'localhost', '::1'].includes(e.HOST),
     corsOrigins: e.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean),
     trustProxy: e.TRUST_PROXY,
+    auth: e.APP_PASSWORD ? { username: e.APP_USERNAME, password: e.APP_PASSWORD } : null,
     network: {
       probesEnabled: e.NETWORK_PROBES_ENABLED,
       rdapEnabled: e.RDAP_ENABLED,

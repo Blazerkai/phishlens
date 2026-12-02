@@ -31,6 +31,16 @@ npm run build
 NODE_ENV=production npm start   # http://127.0.0.1:4000
 ```
 
+## Deploy (Render)
+
+PhishLens is a long-running Node server with a SQLite database, so it needs a host with an always-on process and a disk (Render, Railway, Fly.io, a VM). Static/serverless hosts such as Vercel can only serve the UI; scans fail there because nothing answers `/api`.
+
+1. Render → **New → Blueprint** → select this repository. `render.yaml` defines one web service that serves the UI and the API from the same URL, with a 1 GB disk at `/var/data` for the database (the disk requires the paid *Starter* plan; on *Free* the database resets on every deploy).
+2. Enter the two secrets Render asks for: **`APP_PASSWORD`** (12+ characters; sign in as `phishlens`) and **`GEMINI_API_KEY`**. Never commit them.
+3. Open the `.onrender.com` URL and sign in.
+
+The password gate (HTTP Basic, constant-time comparison, health check exempt) is mandatory: the server refuses to start on a non-loopback `HOST` without `APP_PASSWORD`. Network probes run from Render's IP addresses, so investigated sites see Render, not you.
+
 ## Commands
 
 | Command (from repo root) | What it does |
@@ -53,6 +63,7 @@ All configuration is via environment variables, validated with Zod at startup (i
 | `HOST` / `PORT` | `127.0.0.1` / `4000` | Bind address. Loopback by default. |
 | `DATABASE_PATH` | `data/phishlens.db` | SQLite file, relative to `server/`. |
 | `CORS_ORIGINS` | `http://localhost:5173,…` | Allowed browser origins for the API. |
+| `APP_PASSWORD` / `APP_USERNAME` | — / `phishlens` | Shared-password gate (HTTP Basic) over UI, API and reports. Required whenever `HOST` is not loopback. |
 | `TRUST_PROXY` | `false` | Set `true` only behind one trusted reverse proxy (affects client IP for rate limiting). |
 | `NETWORK_PROBES_ENABLED` | `true` | `false` disables all DNS/TLS/HTTP/RDAP collection; those stages report *unavailable*. |
 | `RDAP_ENABLED` | `true` | Domain registration lookups via `RDAP_BOOTSTRAP_URL` (sends investigated registrable domains to rdap.org and the registry). |
