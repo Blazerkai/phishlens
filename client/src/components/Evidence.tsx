@@ -1,5 +1,5 @@
 import { ArrowDown, Lock, LockOpen, ShieldAlert } from 'lucide-react';
-import type { DnsAnalysis, EmailHeaderAnalysis, RdapAnalysis, RedirectAnalysis, ReputationObservation, TlsAnalysis } from '@phishlens/shared';
+import type { DnsAnalysis, EmailHeaderAnalysis, RdapAnalysis, RedirectAnalysis, ReputationObservation, SiteCrawl, TlsAnalysis } from '@phishlens/shared';
 import { dateTime } from '../lib/format';
 import { AuthPill, cx, Empty, KeyValue, Panel } from './ui';
 
@@ -316,6 +316,122 @@ export function RdapBlock({ r }: { r: RdapAnalysis }) {
       ) : (
         <div className="text-[12.5px] text-dim">
           {r.status}: {r.reason ?? 'no registration date published'}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Site crawl
+// ---------------------------------------------------------------------------
+
+const HEADER_LABEL: Record<string, string> = {
+  'content-security-policy': 'Content-Security-Policy',
+  'strict-transport-security': 'Strict-Transport-Security',
+  'x-frame-options': 'X-Frame-Options',
+  'x-content-type-options': 'X-Content-Type-Options',
+  'referrer-policy': 'Referrer-Policy',
+  'permissions-policy': 'Permissions-Policy',
+};
+
+export function SiteCrawlBlock({ c }: { c: SiteCrawl }) {
+  if (c.status !== 'completed') {
+    return (
+      <div>
+        <div className="mono mb-1 text-[12px]">{c.hostname}</div>
+        <p className="text-[12.5px] text-dim">Not crawled: {c.reason ?? c.status}</p>
+      </div>
+    );
+  }
+  const fetched = c.pages.filter((p) => p.status !== null);
+  const forms = fetched.reduce((n, p) => n + p.forms.length, 0);
+  const pw = fetched.filter((p) => p.hasPasswordField).length;
+  const path = (u: string) => {
+    try {
+      const x = new URL(u);
+      return x.pathname + x.search || '/';
+    } catch {
+      return u;
+    }
+  };
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="mono mb-2 text-[12.5px] font-medium">{c.hostname}</div>
+        <KeyValue
+          items={[
+            { label: 'Pages fetched', value: `${fetched.length} of ${c.pagesDiscovered} discovered${c.truncated ? ' (limit reached — raise CRAWL_MAX_PAGES / CRAWL_MAX_DEPTH for more)' : ''}` },
+            { label: 'Limits', value: `${c.limits.maxPages} pages · depth ${c.limits.maxDepth} · ${Math.round(c.limits.budgetMs / 1000)} s` },
+            { label: 'Forms / password pages', value: `${forms} / ${pw}` },
+            { label: 'robots.txt', value: c.robotsTxt.present ? `present · ${c.robotsTxt.disallowRules} disallow rule${c.robotsTxt.disallowRules === 1 ? '' : 's'}` : 'absent' },
+            { label: 'sitemap.xml', value: c.sitemap.present ? `present · ${c.sitemap.urlCount} URLs` : 'absent' },
+            { label: 'security.txt', value: c.securityTxt ? 'present' : 'absent' },
+          ]}
+        />
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-left text-[12px]">
+          <thead>
+            <tr className="border-b border-line">{['Page', 'Status', 'Title', 'Findings'].map((h) => <th key={h} className="label py-1.5 pr-3 font-medium">{h}</th>)}</tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {c.pages.map((p) => {
+              const flags = [
+                p.hasPasswordField && 'password',
+                p.forms.some((f) => f.exfilChannel) && 'exfil channel',
+                p.brandClaims.length > 0 && `claims ${p.brandClaims.join('/')}`,
+                ...p.scriptFindings,
+                p.iframes.some((f) => f.hidden) && 'hidden iframe',
+                p.downloadLinks.length > 0 && 'download link',
+              ].filter(Boolean) as string[];
+              return (
+                <tr key={p.url} className="align-top">
+                  <td className="mono max-w-[170px] truncate py-1.5 pr-3" title={p.url}>{path(p.url)}</td>
+                  <td className={cx('py-1.5 pr-3 tabular-nums', p.status === null || p.status >= 400 ? 'text-sev-high' : 'text-dim')} title={p.error}>{p.status ?? 'error'}</td>
+                  <td className="max-w-[150px] truncate py-1.5 pr-3 text-dim" title={p.title ?? undefined}>{p.title ?? '—'}</td>
+                  <td className="min-w-[110px] whitespace-normal break-words py-1.5 text-[11.5px] text-sev-medium">{flags.join(' · ') || <span className="text-faint">—</span>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {c.externalHosts.length > 0 && (
+        <div>
+          <div className="label mb-1">Other hosts linked (not followed)</div>
+          <p className="mono text-[11.5px] text-dim">{c.externalHosts.slice(0, 15).map((h) => `${h.host} (${h.pages})`).join(' · ')}{c.externalHosts.length > 15 ? ` · +${c.externalHosts.length - 15} more` : ''}</p>
+        </div>
+      )}
+
+      {c.seo && (
+        <div>
+          <div className="label mb-1">SEO profile of the landing page</div>
+          <KeyValue
+            items={[
+              { label: 'Title', value: c.seo.title ? `${c.seo.title} (${c.seo.titleLength})` : 'missing' },
+              { label: 'Description', value: c.seo.description ? `${c.seo.description.slice(0, 120)}${c.seo.description.length > 120 ? '…' : ''} (${c.seo.descriptionLength})` : 'missing' },
+              { label: 'Canonical', value: c.seo.canonical ?? 'none', mono: true },
+              { label: 'Indexable', value: c.seo.indexable ? 'yes' : `no (${c.seo.robotsMeta})` },
+              { label: 'Headings / language', value: `${c.seo.h1Count} × h1 · ${c.seo.lang ?? 'no lang'}` },
+              { label: 'Open Graph / structured data', value: `${c.seo.hasOpenGraph ? 'yes' : 'no'} / ${c.seo.hasStructuredData ? 'yes' : 'no'}` },
+            ]}
+          />
+          {c.seo.issues.length > 0 && <p className="mt-2 text-[11.5px] text-faint">{c.seo.issues.join(' · ')}</p>}
+        </div>
+      )}
+
+      {c.securityHeaders.length > 0 && (
+        <div>
+          <div className="label mb-1">Hardening headers on the landing page</div>
+          <div className="flex flex-wrap gap-1.5">
+            {c.securityHeaders.map((h) => (
+              <span key={h.name} className={cx('rounded border px-1.5 py-0.5 text-[11px]', h.value ? 'border-line-strong text-dim' : 'border-line text-faint line-through')} title={h.value ?? 'not sent'}>{HEADER_LABEL[h.name] ?? h.name}</span>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-faint">Informational only: missing headers are common on legitimate sites and are not scored.</p>
         </div>
       )}
     </div>

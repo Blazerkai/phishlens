@@ -33,6 +33,13 @@ const EnvSchema = z.object({
   ALLOWED_PORTS: z.string().optional().default('80,443,8080,8443'),
   MAX_NETWORK_TARGETS: int(6, 1, 25),
   MAX_MESSAGE_LINK_PROBES: int(3, 0, 10),
+  CRAWL_ENABLED: bool(true),
+  CRAWL_MAX_PAGES: int(25, 1, 200),
+  CRAWL_MAX_DEPTH: int(2, 0, 5),
+  CRAWL_CONCURRENCY: int(3, 1, 8),
+  CRAWL_BUDGET_MS: int(40000, 5000, 48000),
+  CRAWL_MAX_BODY_BYTES: int(262144, 4096, 2097152),
+  CRAWL_MAX_SITES: int(2, 1, 6),
 
   RETAIN_RAW_CONTENT: bool(false),
   RETENTION_DAYS: int(30, 0, 3650),
@@ -47,16 +54,18 @@ const EnvSchema = z.object({
   GSB_API_KEY: z.string().optional(),
   URLHAUS_AUTH_KEY: z.string().optional(),
   VIRUSTOTAL_API_KEY: z.string().optional(),
-  TRANCO_ENABLED: bool(false),
+  TRANCO_ENABLED: bool(true),
   TRANCO_RANK_THRESHOLD: int(100000, 1, 1000000),
   TRANCO_MIN_DAYS: int(25, 1, 30),
   REPUTATION_TIMEOUT_MS: int(5000, 500, 30000),
   REPUTATION_CACHE_TTL_HOURS: int(24, 0, 720),
   REPUTATION_STALE_AFTER_DAYS: int(7, 1, 90),
 
-  AI_PROVIDER: z.enum(['none', 'anthropic']).optional().default('none'),
+  AI_PROVIDER: z.enum(['none', 'gemini', 'anthropic']).optional().default('none'),
+  GEMINI_API_KEY: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
-  AI_MODEL: z.string().optional().default('claude-opus-5-5'),
+  /** Defaults per provider: gemini-3.5-flash-lite (Gemini), claude-opus-5-5 (Anthropic). */
+  AI_MODEL: z.string().optional(),
 });
 
 export type AppConfig = ReturnType<typeof loadConfig>;
@@ -94,6 +103,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       allowedPorts,
       maxTargets: e.MAX_NETWORK_TARGETS,
       maxMessageLinkProbes: e.MAX_MESSAGE_LINK_PROBES,
+      crawl: {
+        enabled: e.CRAWL_ENABLED,
+        maxPages: e.CRAWL_MAX_PAGES,
+        maxDepth: e.CRAWL_MAX_DEPTH,
+        concurrency: e.CRAWL_CONCURRENCY,
+        budgetMs: e.CRAWL_BUDGET_MS,
+        maxBodyBytes: e.CRAWL_MAX_BODY_BYTES,
+        maxSites: e.CRAWL_MAX_SITES,
+      },
     },
     retention: {
       retainRawContent: e.RETAIN_RAW_CONTENT,
@@ -120,7 +138,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     ai: {
       provider: e.AI_PROVIDER,
       anthropicApiKey: e.ANTHROPIC_API_KEY,
-      model: e.AI_MODEL,
+      geminiApiKey: e.GEMINI_API_KEY || undefined,
+      model: e.AI_MODEL || (e.AI_PROVIDER === 'gemini' ? 'gemini-3.5-flash-lite' : 'claude-opus-5-5'),
     },
     version: '0.1.0',
   };

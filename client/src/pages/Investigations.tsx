@@ -4,10 +4,11 @@ import { Plus, Search } from 'lucide-react';
 import { VERDICTS } from '@phishlens/shared';
 import { api } from '../lib/api';
 import { useResource } from '../lib/hooks';
-import { dateTime, shortId, timeAgo, VERDICT_LABEL } from '../lib/format';
+import { dateTime, rankLabel, shortId, timeAgo, VERDICT_LABEL } from '../lib/format';
 import { PageHeader } from '../components/Layout';
 import { Button, cx, Empty, ErrorNote, Panel, Spinner, VerdictBadge } from '../components/ui';
 import { InputChips } from '../components/InputChips';
+import { SeoRankBadge } from '../components/SeoRank';
 
 const PAGE = 25;
 
@@ -66,11 +67,11 @@ export function InvestigationsPage() {
             <Empty title="No investigations match">Adjust the filter or start a new investigation.</Empty>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-left">
+              <table className="w-full min-w-[820px] text-left">
                 <thead>
                   <tr className="border-b border-line">
-                    {['Subject', 'Verdict', 'Score', 'Indicators', 'Created', 'ID'].map((h) => (
-                      <th key={h} className="label px-4 py-2 font-medium">{h}</th>
+                    {['Subject', 'Verdict', 'Score', 'SEO rank', 'Indicators', 'Created', 'ID'].map((h) => (
+                      <th key={h} className="label px-4 py-2 font-medium" title={h === 'SEO rank' ? 'Search visibility of the investigated domain: its position in the Tranco list of the most-visited sites (#1 = most visited). Popularity is context, not proof of safety.' : undefined}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -89,6 +90,7 @@ export function InvestigationsPage() {
                         )}
                       </td>
                       <td className="px-4 py-2.5 tabular-nums text-dim">{r.score ?? '—'}</td>
+                      <td className="px-4 py-2.5"><SeoRankBadge seo={r.status === 'completed' ? r.seo : null} /></td>
                       <td className="px-4 py-2.5 tabular-nums text-dim">{r.riskIndicatorCount} <span className="text-faint">/ {r.indicatorCount}</span></td>
                       <td className="px-4 py-2.5 text-[12px] text-dim" title={dateTime(r.createdAt)}>{timeAgo(r.createdAt)}</td>
                       <td className="mono px-4 py-2.5 text-faint">{shortId(r.id)}</td>

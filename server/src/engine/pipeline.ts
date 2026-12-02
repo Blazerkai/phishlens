@@ -40,7 +40,7 @@ export interface PipelineResult {
 }
 
 export function emptyArtifacts(): InvestigationArtifacts {
-  return { urls: [], domains: [], dns: [], tls: [], redirects: [], rdap: [], email: null, emailAddress: null, message: null, reputation: [] };
+  return { urls: [], domains: [], dns: [], tls: [], redirects: [], rdap: [], email: null, emailAddress: null, message: null, reputation: [], siteCrawls: [] };
 }
 
 /** Validates that the analyzer set forms a DAG with no unknown dependencies. */

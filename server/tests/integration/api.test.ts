@@ -149,6 +149,24 @@ describe('reports', () => {
     expect(json.body.investigation.id).toBe(d.id);
   });
 
+  it('includes tips, downloads HTML, and offers a print (PDF) view that runs only the hashed print script', async () => {
+    const ctx = setup();
+    const d = await createAndWait(ctx, { message: 'Your PayPal account is suspended. Verify your password within 24 hours: <a href="http://paypa1-login.example/x">https://www.paypal.com/</a>' });
+    const detail = await request(ctx.app).get(`/api/investigations/${d.id}`).expect(200);
+    expect(detail.body.tips.some((t: { audience: string; title: string }) => t.audience === 'reader' && /Report it/.test(t.title))).toBe(true);
+    expect(detail.body.tips.every((t: { audience: string }) => t.audience === 'reader')).toBe(true); // phishing: no owner hardening advice
+    const html = await request(ctx.app).get(`/api/investigations/${d.id}/report?format=html&download=1`).expect(200);
+    expect(html.headers['content-disposition']).toMatch(/filename="phishlens-.*\.html"/);
+    expect(html.text).toContain('Tips to improve');
+    expect(html.text).not.toContain('<script>');
+    const print = await request(ctx.app).get(`/api/investigations/${d.id}/report?format=html&print=1`).expect(200);
+    expect(print.text).toContain('window.print()');
+    expect(print.headers['content-security-policy']).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/);
+    expect(print.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    const md = await request(ctx.app).get(`/api/investigations/${d.id}/report?format=md`).expect(200);
+    expect(md.text).toContain('### Tips to improve');
+  });
+
   it('AI summary reports an explicit unavailable state when disabled', async () => {
     const ctx = setup();
     const d = await createAndWait(ctx, { message: 'hello' });

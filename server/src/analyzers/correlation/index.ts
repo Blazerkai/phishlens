@@ -36,7 +36,7 @@ export function correlate(ctx: AnalyzerContext): IndicatorDraft[] {
   const links = ctx.state.message?.links ?? [];
   const linkDomains = [...new Set(links.map((l) => reg(l.hrefHost)).filter((d): d is string => !!d))];
   const credential = find(CREDENTIAL);
-  const passwordPages = find(['PAGE_PASSWORD_FIELD']);
+  const passwordPages = find(['PAGE_PASSWORD_FIELD', 'SITE_PASSWORD_FIELD']);
   const payment = find(PAYMENT);
 
   // 1. Credential request + link to a domain unrelated to the sender
@@ -175,6 +175,30 @@ export function correlate(ctx: AnalyzerContext): IndicatorDraft[] {
     });
   }
 
+  // 9. Site crawl: brand impersonation that also collects credentials, on a brand-new domain or via a chat-webhook channel
+  const siteBrand = find(['SITE_BRAND_CLAIM_ON_UNOFFICIAL_DOMAIN']).filter((i) => i.severity === 'high');
+  if (siteBrand.length) {
+    const channel = find(['SITE_FORM_EXFIL_CHANNEL', 'SITE_SCRIPT_EXFIL_CHANNEL']).filter((i) => i.severity === 'high');
+    const reasons = [
+      ...(young.length ? [`${cite(young.slice(0, 1))} (${young[0]!.evidence})`] : []),
+      ...(channel.length ? [cite(channel.slice(0, 1))] : []),
+      ...(strong.length ? [cite(strong.slice(0, 1))] : []),
+    ];
+    if (reasons.length) {
+      out.push({
+        ...base,
+        code: 'CORR_SITE_IMPERSONATION_KIT',
+        title: 'Brand-impersonating site shows the infrastructure of a phishing kit',
+        description:
+          'The crawled pages present a known brand on a domain it does not own and collect credentials, and the domain is also brand-new, imitates the brand’s name, or delivers submissions to a chat webhook. Each is explainable alone; together they match how phishing kits are deployed.',
+        severity: 'critical',
+        confidence: 0.85,
+        evidence: `${cite(siteBrand.slice(0, 1))} + ${reasons.join(' + ')}`,
+        ...(siteBrand[0]!.subject ? { subject: siteBrand[0]!.subject } : {}),
+      });
+    }
+  }
+
   // Benign corroboration: authenticated sender whose links stay within its own organisation.
   const dmarcPass = find(['EMAIL_DMARC_PASS']);
   if (dmarcPass.length && senderOrg && lookalikes.length === 0 && linkDomains.length > 0 && linkDomains.every((d) => d === senderOrg)) {
@@ -225,7 +249,7 @@ export function correlate(ctx: AnalyzerContext): IndicatorDraft[] {
 export const correlationAnalyzer: Analyzer = {
   id: 'correlation',
   label: 'Correlating evidence',
-  dependsOn: ['url', 'domain', 'dns', 'tls', 'redirects', 'rdap', 'reputation', 'identity', 'email-headers', 'email-address', 'message'],
+  dependsOn: ['url', 'domain', 'dns', 'tls', 'redirects', 'rdap', 'reputation', 'identity', 'sitecrawl', 'email-headers', 'email-address', 'message'],
   applies: (ctx) => ctx.indicators.list().some((i) => i.polarity !== 'neutral') || ctx.state.urls.some((u) => u.scheme === 'http' && u.origin !== 'redirect'),
   async run(ctx) {
     const found = correlate(ctx);

@@ -223,4 +223,11 @@ export const migrations: Migration[] = [
       CREATE INDEX idx_operator_verifications_domain ON operator_verifications (domain);
     `,
   },
+  {
+    version: 4,
+    name: 'investigation_seo_rank',
+    sql: /* sql */ `
+      ALTER TABLE investigations ADD COLUMN seo_json TEXT;
+    `,
+  },
 ];
