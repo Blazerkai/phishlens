@@ -41,6 +41,13 @@ PhishLens is a long-running Node server with a SQLite database, so it needs a ho
 
 The password gate (HTTP Basic, constant-time comparison, health check exempt) is mandatory: the server refuses to start on a non-loopback `HOST` without `APP_PASSWORD`. Network probes run from Render's IP addresses, so investigated sites see Render, not you.
 
+### Free hosting (no card)
+
+- **Hugging Face Spaces:** create a Space → SDK **Docker** → push this repository to it (the `Dockerfile` listens on port 7860). In the Space's *Settings → Variables and secrets*, add secrets `APP_PASSWORD` and `GEMINI_API_KEY` and variable `AI_PROVIDER=gemini`.
+- **Render Free (manual, not Blueprint):** New → Web Service → this repo → Instance type **Free**. Build `npm ci --include=dev && npm run build`, start `npm start`, health check `/api/health`. Environment: `NODE_ENV=production`, `HOST=0.0.0.0`, `TRUST_PROXY=true`, `NODE_VERSION=24`, `APP_PASSWORD`, `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `AI_MODEL=gemini-3.5-flash-lite`.
+
+Free tiers have no persistent disk: saved investigations are lost when the service restarts or redeploys (export reports you need to keep). Free services also sleep when idle and take a moment to wake.
+
 ## Commands
 
 | Command (from repo root) | What it does |
