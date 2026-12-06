@@ -18,7 +18,8 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=7860 \
     TRUST_PROXY=true \
-    DATABASE_PATH=/tmp/phishlens/phishlens.db
+    DATABASE_PATH=/tmp/phishlens/phishlens.db \
+    BRANDS_SEED_FILE=server/config/brands.json
 COPY --from=build --chown=node:node /app /app
 # Hugging Face runs containers as uid 1000, which is the "node" user.
 USER node

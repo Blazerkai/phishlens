@@ -42,7 +42,7 @@ export function createApp(ctx: AppContext) {
   const clientDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
   if (ctx.config.env === 'production' && fs.existsSync(clientDist)) {
     app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
-    app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
+    app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(clientDist, 'index.html'), { dotfiles: 'allow' }));
   }
 
   // Errors: validation problems are reported precisely; everything else is generic.
