@@ -33,13 +33,30 @@ NODE_ENV=production npm start   # http://127.0.0.1:4000
 
 ## Deploy (Render)
 
-PhishLens is a long-running Node server with a SQLite database, so it needs a host with an always-on process and a disk (Render, Railway, Fly.io, a VM). Static/serverless hosts such as Vercel can only serve the UI; scans fail there because nothing answers `/api`.
+PhishLens is a Node server with a SQLite database. It runs best on a host with an always-on process and a disk (Render, Railway, Fly.io, a VM); Vercel also works, with the storage caveat below.
 
 1. Render → **New → Blueprint** → select this repository. `render.yaml` defines one web service that serves the UI and the API from the same URL, with a 1 GB disk at `/var/data` for the database (the disk requires the paid *Starter* plan; on *Free* the database resets on every deploy).
 2. Enter the two secrets Render asks for: **`APP_PASSWORD`** (12+ characters; sign in as `phishlens`) and **`GEMINI_API_KEY`**. Never commit them.
 3. Open the `.onrender.com` URL and sign in.
 
 The password gate (HTTP Basic, constant-time comparison, health check exempt) is mandatory: the server refuses to start on a non-loopback `HOST` without `APP_PASSWORD`. Network probes run from Render's IP addresses, so investigated sites see Render, not you.
+
+### Vercel (UI + API, free Hobby plan)
+
+`vercel.json` runs `scripts/build-vercel.mjs`, which writes Vercel Build Output: the UI's hashed assets go to Vercel's CDN, and one serverless function (`server/src/vercel.ts`) serves the API and the UI shell behind the password gate.
+
+1. Vercel → **Add New → Project** → import this repository. Leave *Root Directory* as the repository root and the framework as *Other*; `vercel.json` supplies the commands.
+2. *Settings → Environment Variables*: `APP_PASSWORD` (12+ characters; sign in as `phishlens`), `AI_PROVIDER=gemini`, `GEMINI_API_KEY`. Without `APP_PASSWORD` every page answers 503.
+3. Deploy (or redeploy after adding variables) and open the `.vercel.app` URL.
+
+Storage limits: the database lives in the function's `/tmp`, so history is lost whenever Vercel starts a fresh instance (after idle periods, on each deploy), and if Vercel runs two instances at once an investigation can briefly show *not found*. Download the reports you need to keep. Scans run up to the function limit (300 s with Fluid compute, Vercel's default).
+
+### Free hosting (no card)
+
+- **Hugging Face Spaces:** create a Space → SDK **Docker** → push this repository to it (the `Dockerfile` listens on port 7860). In the Space's *Settings → Variables and secrets*, add secrets `APP_PASSWORD` and `GEMINI_API_KEY` and variable `AI_PROVIDER=gemini`.
+- **Render Free (manual, not Blueprint):** New → Web Service → this repo → Instance type **Free**. Build `npm ci --include=dev && npm run build`, start `npm start`, health check `/api/health`. Environment: `NODE_ENV=production`, `HOST=0.0.0.0`, `TRUST_PROXY=true`, `NODE_VERSION=24`, `APP_PASSWORD`, `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `AI_MODEL=gemini-3.5-flash-lite`.
+
+Free tiers have no persistent disk: saved investigations are lost when the service restarts or redeploys (export reports you need to keep). Free services also sleep when idle and take a moment to wake.
 
 ## Commands
 
